@@ -18,6 +18,7 @@ from dotenv import load_dotenv
 
 from bandit import Bandit, embed, features, text_reward
 from store import Store
+from weights import weight
 
 load_dotenv()
 ap = argparse.ArgumentParser()
@@ -67,14 +68,7 @@ def parse_quote(desc):
 
 
 def reaction_reward(msg):
-    up = down = 0
-    for r in msg.reactions:
-        e = str(r.emoji).replace("\ufe0f", "")
-        if e in {"👍", "😂", "🤣", "❤", "🔥", "💯", "👏", "😆"}:
-            up += r.count
-        elif e == "👎":
-            down += r.count
-    return up - down
+    return sum(weight(r.emoji) * r.count for r in msg.reactions)
 
 
 def import_file(path):

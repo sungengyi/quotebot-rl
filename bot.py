@@ -13,6 +13,7 @@ from dotenv import load_dotenv
 
 from bandit import Bandit, embed, features, text_reward
 from store import Store
+from weights import weight, WEIGHTS
 
 load_dotenv()
 TOKEN = os.environ["DISCORD_TOKEN"]
@@ -21,11 +22,9 @@ GUILD_ID = os.getenv("GUILD_ID")
 WINDOW = int(os.getenv("WINDOW_SECONDS", "1800"))
 EPS = float(os.getenv("EPS_UNIFORM", "0.1"))
 CTX_MSGS = 10          # how many recent human messages form the context
+CLIP = float(os.getenv("REWARD_CLIP", "2"))   # max |reward| per draw
 NO_REPEAT = 25         # don't repeat a quote drawn in the last N draws in this channel
 FEEDBACK_SECS = 300    # free-text "good one" counts for a quote posted in the last 5 min
-
-POS_EMOJI = {"👍", "😂", "🤣", "❤", "🔥", "💯", "👏", "😆"}
-NEG_EMOJI = {"👎"}
 
 logging.basicConfig(level=logging.INFO)
 store = Store("quotes.db")
@@ -129,27 +128,18 @@ async def rlstats(inter: discord.Interaction):
 
 
 # ------------------------------------------------------------------ feedback
-def _kind(emoji):
-    e = str(emoji).replace("\ufe0f", "")
-    return 1 if e in POS_EMOJI else (-1 if e in NEG_EMOJI else 0)
-
-
 @bot.event
 async def on_raw_reaction_add(p: discord.RawReactionActionEvent):
     if p.user_id == bot.user.id:
         return
-    k = _kind(p.emoji)
-    if k:
-        store.bump(p.message_id, up=int(k > 0), down=int(k < 0))
+    store.bump(p.message_id, txt=weight(p.emoji))
 
 
 @bot.event
 async def on_raw_reaction_remove(p: discord.RawReactionActionEvent):
     if p.user_id == bot.user.id:
         return
-    k = _kind(p.emoji)
-    if k:
-        store.bump(p.message_id, up=-int(k > 0), down=-int(k < 0))
+    store.bump(p.message_id, txt=-weight(p.emoji))
 
 
 @bot.event
@@ -171,7 +161,7 @@ async def on_message(m: discord.Message):
 @tasks.loop(seconds=60)
 async def finalize():
     for row in store.due(time.time() - WINDOW):
-        r = float(np.clip(row["up"] - row["down"] + row["txt"], -2, 2))
+        r = float(np.clip(row["txt"], -CLIP, CLIP))
         bandit.update(np.frombuffer(row["phi"], dtype=np.float32), r)
         store.finish(row["msg_id"], r)
         logging.info("finalized msg %s reward %.1f", row["msg_id"], r)
@@ -180,7 +170,7 @@ async def finalize():
 
 @bot.event
 async def on_ready():
-    logging.info("logged in as %s", bot.user)
+    logging.info("logged in as %s; %d emoji weights loaded", bot.user, len(WEIGHTS))
 
 
 bot.run(TOKEN)
