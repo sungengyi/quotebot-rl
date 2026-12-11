@@ -9,7 +9,8 @@ quote with linear Thompson sampling. Reward (after 30 min) = 👍 count − 👎
 ```
 cd ~\quotebot-rl
 python -m venv venv
-venv\Scripts\activate
+venv\Scripts\activate #windows
+source venv/bin/activate #linux
 pip install -r requirements.txt
 copy .env.example .env      # then paste your bot token into .env
 ```
