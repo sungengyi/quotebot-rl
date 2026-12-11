@@ -12,12 +12,14 @@ from discord.ext import tasks
 from dotenv import load_dotenv
 
 from bandit import Bandit, embed, features, text_reward
+from parsing import clean, parse_line
 from store import Store
 from weights import weight, WEIGHTS
 
 load_dotenv()
 TOKEN = os.environ["DISCORD_TOKEN"]
 QUOTE_CHANNEL = os.getenv("QUOTE_CHANNEL", "")
+QUOTES_CHANNEL = os.getenv("QUOTES_CHANNEL", "quotes")   # where users post quotes
 GUILD_ID = os.getenv("GUILD_ID")
 WINDOW = int(os.getenv("WINDOW_SECONDS", "1800"))
 EPS = float(os.getenv("EPS_UNIFORM", "0.1"))
@@ -29,12 +31,6 @@ FEEDBACK_SECS = 300    # free-text "good one" counts for a quote posted in the l
 logging.basicConfig(level=logging.INFO)
 store = Store("quotes.db")
 bandit = Bandit("bandit.npz")
-
-
-def clean(s):
-    s = re.sub(r"https?://\S+", "", s)
-    s = re.sub(r"<[@#!&]+\d+>", "", s)
-    return " ".join(s.split())
 
 
 class Bot(discord.Client):
@@ -145,6 +141,15 @@ async def on_raw_reaction_remove(p: discord.RawReactionActionEvent):
 @bot.event
 async def on_message(m: discord.Message):
     if m.author.bot or not m.content:
+        return
+    if QUOTES_CHANNEL and getattr(m.channel, "name", None) == QUOTES_CHANNEL:
+        if not m.reference:                      # replies in #quotes are chat, not quotes
+            for line in m.content.splitlines():
+                r = parse_line(line)
+                if r:
+                    vec = (await asyncio.to_thread(embed, [r[0]]))[0]
+                    if store.add_quote(r[0], r[1], vec):
+                        logging.info("new quote from #%s: %s", QUOTES_CHANNEL, r[0][:60])
         return
     tr = text_reward(m.content)
     if tr == 0.0:

@@ -18,6 +18,7 @@ from dotenv import load_dotenv
 
 from bandit import Bandit, embed, features, text_reward
 from store import Store
+from parsing import clean, parse_line, parse_quote
 from weights import weight
 
 load_dotenv()
@@ -40,32 +41,6 @@ if args.reset and os.path.exists("bandit.npz"):
     os.remove("bandit.npz")
 store = Store("quotes.db")
 bandit = Bandit("bandit.npz")
-
-QUOTE_RE = re.compile(
-    r'^\s*[“"”„«]+\s*(.+?)\s*[”"“»]+\s*[-–—―]+\s*(.+?)\s*$', re.S)
-LOOSE_RE = re.compile(r"^(.+?)\s+(?:--|—|–)\s*(.{1,40})$")
-
-
-def clean(s):
-    s = re.sub(r"https?://\S+", "", s)
-    s = re.sub(r"<[@#!&]+\d+>", "", s)
-    return " ".join(s.split())
-
-
-def parse_line(line):
-    """“quote” --Name  (any quote marks, -, --, —). None if it isn't a quote."""
-    m = QUOTE_RE.match(line.strip()) or LOOSE_RE.match(line.strip())
-    if not m:
-        return None
-    text, author = m.group(1).strip(), m.group(2).strip()
-    return (text, author) if text and author else None
-
-
-def parse_quote(desc):
-    """For the old bot's embeds: fall back to the whole text with no author."""
-    desc = (desc or "").strip()
-    return parse_line(desc) or (desc.strip("“”\" "), "")
-
 
 def reaction_reward(msg):
     return sum(weight(r.emoji) * r.count for r in msg.reactions)
