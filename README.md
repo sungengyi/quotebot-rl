@@ -7,7 +7,7 @@ quote with linear Thompson sampling. Reward (after 30 min) = 👍 count − 👎
 
 ## Setup (Windows, PowerShell)
 ```
-cd C:\WaterlooCode\quotebot-rl
+cd ~\quotebot-rl
 python -m venv venv
 venv\Scripts\activate
 pip install -r requirements.txt
